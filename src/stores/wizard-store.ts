@@ -42,10 +42,21 @@ function loadPromptsV2(): PromptStorageV2 {
     const stored = localStorage.getItem(STORAGE_KEY_V2);
     if (!stored) return getDefaultStorageV2();
 
-    const decompressed = decompress(stored);
-    if (!decompressed) return getDefaultStorageV2();
+    // Stored payloads are LZ-compressed. Also accept legacy/uncompressed JSON
+    // (and values whose decompression does not yield JSON) by parsing the raw
+    // value as a fallback.
+    let parsed: PromptStorageV2 | null = null;
+    for (const candidate of [decompress(stored), stored]) {
+      if (!candidate) continue;
+      try {
+        parsed = JSON.parse(candidate) as PromptStorageV2;
+        break;
+      } catch {
+        // Try the next candidate.
+      }
+    }
+    if (!parsed) return getDefaultStorageV2();
 
-    const parsed = JSON.parse(decompressed) as PromptStorageV2;
     let parsedPrompts = Array.isArray(parsed.prompts)
       ? parsed.prompts.filter((prompt) => {
           if (!prompt.data.task_intent || prompt.data.updatedAt === -1) {
